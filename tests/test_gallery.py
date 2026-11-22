@@ -71,3 +71,21 @@ def test_gallery_reranking_keeps_fixed_candidate_membership_and_reference_policy
     assert {row["image_id"] for row in rows} == {"1", "2"}
     assert all("cosine_score" in row and "score_type" in row for row in rows)
 
+
+def test_gallery_union_promotes_a_text_candidate_outside_the_composed_pool(tmp_path):
+    gallery = create_numeric_gallery(tmp_path)
+    reranker = GalleryReranker({"candidate_pool": 1, "visual_pool": 1, "text_pool": 1,
+                               "weights": {"composed": 0, "visual": 0, "text": 1}})
+    vectors = np.eye(3, dtype=np.float32)
+    features = vectors[:1], vectors[1], vectors[2]
+    trace = []
+    first = reranker.rank(gallery, *features, 1, candidate_trace=trace)
+    assert trace == ["0", "1", "2"]
+    assert first[0]["image_id"] == "2" and first[0]["cosine_score"] == 0
+    assert first[0]["image_path"] == str(gallery.image_path("2"))
+    full = reranker.rank(gallery, *features, 3, include_image_paths=False)
+    assert [row["image_id"] for row in full] == ["2", "0", "1"]
+    assert all("image_path" not in row for row in full)
+    restricted = reranker.rank(gallery, *features, 3, exclude_ids=iter(["1"]), candidate_ids=iter(["0", "1"]))
+    assert [row["image_id"] for row in restricted] == ["0"]
+

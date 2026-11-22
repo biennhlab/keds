@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7fb">
+    <meta name="description" content="Tìm ảnh bằng ảnh tham chiếu và mô tả thay đổi với KEDs.">
+    <title>KEDs | Tìm ảnh theo mô tả</title>
+    <link rel="stylesheet" href="./product/product.css">
+    <script defer src="./product/product.js"></script>
+</head>
+<body>
+    <a class="skip-link" href="#main">Đến vùng tìm kiếm</a>
+    <header class="topbar">
+        <div class="frame nav-row">
+            <a class="brand" href="./" aria-label="KEDs, trang tìm ảnh" translate="no">
+                <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+                <strong>KEDs</strong><span class="brand-subtitle">Visual Search</span>
+            </a>
+            <nav aria-label="Công cụ tìm kiếm">
+                <button class="quiet-button" type="button" id="open-history">Lịch sử</button>
+                <button class="quiet-button" type="button" id="open-guide">Hướng dẫn</button>
+            </nav>
+        </div>
+    </header>
+
+    <main id="main" class="frame" tabindex="-1">
+        <header class="intro">
+            <div>
+                <h1>Tìm ảnh theo mô tả</h1>
+                <p>Bắt đầu với một ảnh, cho KEDs biết bạn muốn thay đổi điều gì.</p>
+            </div>
+            <div class="connection">
+                <span id="connection" class="connection-status" data-state="waiting" role="status">Đang kết nối…</span>
+                <button type="button" id="refresh" class="text-button" hidden>Làm mới</button>
+            </div>
+        </header>
+
+        <div class="workspace">
+            <section class="query-panel" aria-labelledby="query-title">
+                <header class="panel-heading">
+                    <h2 id="query-title">Tạo truy vấn</h2>
+                    <button type="button" id="jump-examples" class="text-button" hidden>Thử ví dụ</button>
+                </header>
+                <form id="query" novalidate>
+                    <fieldset id="query-fields">
+                        <div class="field">
+                            <h3 id="reference-label" class="field-label"><span aria-hidden="true">1</span>Ảnh tham chiếu</h3>
+                            <div class="drop-area" id="drop-area">
+                                <input type="file" id="reference" name="image" hidden
+                                       accept="image/jpeg,image/png,image/webp,image/bmp,.jpg,.jpeg,.png,.webp,.bmp">
+                                <button class="upload-target" type="button" id="pick-file" aria-describedby="file-help file-error">
+                                    <i class="upload-icon" aria-hidden="true"></i>
+                                    <strong>Kéo thả ảnh vào đây</strong>
+                                    <span>hoặc chọn tệp</span>
+                                </button>
+                                <div id="preview" class="reference-preview" hidden>
+                                    <img id="reference-image" alt="Ảnh tham chiếu" width="328" height="178">
+                                    <div class="preview-actions">
+                                        <button class="quiet-button" type="button" id="replace-file">Đổi ảnh</button>
+                                        <button class="quiet-button" type="button" id="remove-file">Xóa ảnh</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="file-meta"><span id="file-help"></span><span id="file-name" hidden></span></div>
+                            <p class="field-error" id="file-error" hidden></p>
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="modification"><span aria-hidden="true">2</span>Mô tả thay đổi</label>
+                            <textarea id="modification" name="modification" rows="3" autocomplete="off"
+                                      aria-describedby="text-help text-error"
+                                      placeholder="Ví dụ: make it blue with longer sleeves…"></textarea>
+                            <div class="field-meta">
+                                <span id="text-help">Viết bằng tiếng Anh.</span><span id="text-count" aria-hidden="true"></span>
+                            </div>
+                            <p class="field-error" id="text-error" hidden></p>
+                        </div>
+                        <div class="options">
+                            <div class="field">
+                                <label for="gallery" class="field-label">Bộ sưu tập</label>
+                                <select name="gallery_id" id="gallery" aria-describedby="gallery-error"></select>
+                                <p class="field-error" id="gallery-error" hidden></p>
+                            </div>
+                            <div class="field">
+                                <label for="top-k" class="field-label" title="Số kết quả tối đa">Số kết quả</label>
+                                <input type="number" id="top-k" name="top_k" min="1" step="1" inputmode="numeric"
+                                       aria-describedby="top-k-error">
+                                <p class="field-error" id="top-k-error" hidden></p>
+                            </div>
+                        </div>
+                        <button type="submit" class="primary-button" id="search"><i class="search-icon" aria-hidden="true"></i>Tìm ảnh</button>
+                    </fieldset>
+                </form>
+            </section>
+
+            <section class="result-panel" id="results" aria-labelledby="results-title">
+                <header class="panel-heading">
+                    <h2 id="results-title" tabindex="-1">Kết quả tìm kiếm</h2>
+                    <span id="result-count" class="count" hidden></span>
+                </header>
+                <div id="feedback" class="feedback" role="status" aria-live="polite" hidden></div>
+                <div id="empty-results" class="empty-results">
+                    <div class="composition" aria-hidden="true">
+                        <span class="composition-source"><i></i></span>
+                        <span class="composition-arrow"></span>
+                        <span class="composition-target"><i></i></span>
+                    </div>
+                    <h3>Kết quả sẽ xuất hiện ở đây</h3>
+                    <p>Thêm ảnh tham chiếu và mô tả thay đổi để bắt đầu tìm kiếm.</p>
+                </div>
+                <div id="progress-view" class="progress-view" hidden>
+                    <div class="busy-symbol" aria-hidden="true"></div>
+                    <h3 id="phase-title"></h3>
+                    <p id="phase-detail"></p>
+                    <progress id="transfer-progress" max="100" aria-label="Tiến trình tải ảnh" hidden></progress>
+                </div>
+                <div id="result-content" hidden>
+                    <div class="query-summary">
+                        <img id="summary-image" alt="Ảnh tham chiếu của truy vấn" width="56" height="56">
+                        <div>
+                            <span id="summary-gallery"></span>
+                            <p id="summary-text" lang="en"></p>
+                        </div>
+                    </div>
+                    <p id="stale-query" class="stale-query" hidden>Đầu vào đã đổi. Các ảnh bên dưới thuộc truy vấn trước.</p>
+                    <p class="grid-help">Chọn ảnh để so sánh với ảnh tham chiếu.</p>
+                    <ol id="result-grid" class="result-grid"></ol>
+                </div>
+                <section id="examples" class="examples" aria-labelledby="example-title" hidden>
+                    <h3 id="example-title" tabindex="-1">Thử truy vấn mẫu</h3>
+                    <div class="example-grid" id="example-grid"></div>
+                </section>
+            </section>
+        </div>
+    </main>
+
+    <dialog id="image-dialog" class="viewer" aria-labelledby="viewer-title">
+        <header class="dialog-header">
+            <div>
+                <h2 id="viewer-title">So sánh ảnh</h2>
+                <p id="viewer-caption" aria-live="polite"></p>
+            </div>
+            <button type="button" class="quiet-button close-dialog">Đóng</button>
+        </header>
+        <div class="view-switch" role="group" aria-label="Chế độ xem">
+            <button class="quiet-button" type="button" id="view-compare" aria-pressed="true">So sánh</button>
+            <button class="quiet-button" type="button" id="view-single" aria-pressed="false">Ảnh lớn</button>
+        </div>
+        <div class="viewer-grid" id="viewer-grid">
+            <figure id="viewer-reference-panel">
+                <img id="viewer-reference" alt="Ảnh tham chiếu" width="640" height="540">
+                <figcaption>Ảnh tham chiếu</figcaption>
+            </figure>
+            <figure>
+                <img id="viewer-result" alt="" width="640" height="540">
+                <figcaption id="viewer-result-label">Ảnh tìm được</figcaption>
+            </figure>
+        </div>
+        <p class="field-error" id="viewer-error" role="alert" hidden>Không tải được ảnh này. Hãy chuyển sang ảnh khác hoặc thử tìm lại.</p>
+        <footer class="dialog-footer">
+            <button class="quiet-button" type="button" id="image-previous">Ảnh trước</button>
+            <a class="text-button" id="open-original" target="_blank" rel="noopener">Mở ảnh đầy đủ</a>
+            <button class="quiet-button" type="button" id="image-next">Ảnh sau</button>
+        </footer>
+    </dialog>
+
+    <dialog id="history-dialog" aria-labelledby="history-title">
+        <header class="dialog-header">
+            <h2 id="history-title">Lịch sử tìm kiếm</h2>
+            <button type="button" class="quiet-button close-dialog">Đóng</button>
+        </header>
+        <p class="dialog-note">Các truy vấn được giữ trong lần mở trang này.</p>
+        <p id="history-empty">Chưa có truy vấn nào.</p>
+        <ol class="history-list" id="history-list"></ol>
+    </dialog>
+
+    <dialog id="guide-dialog" aria-labelledby="guide-title">
+        <header class="dialog-header">
+            <h2 id="guide-title">Cách tìm ảnh</h2>
+            <button type="button" class="quiet-button close-dialog">Đóng</button>
+        </header>
+        <ol class="guide-list">
+            <li><strong>Chọn ảnh tham chiếu.</strong> Dùng ảnh có chủ thể bạn muốn giữ lại.</li>
+            <li><strong>Mô tả bằng tiếng Anh.</strong> Nêu phần bạn muốn thay đổi như màu sắc, kiểu dáng hoặc bối cảnh.</li>
+            <li><strong>Chọn bộ sưu tập rồi tìm ảnh.</strong> Mở một kết quả để đối chiếu với ảnh gốc.</li>
+        </ol>
+        <p class="dialog-note">Điểm cosine cho biết độ tương đồng dùng để xếp hạng.</p>
+    </dialog>
+    <script id="product-settings" type="application/json"><!-- product-settings --></script>
+</body>
+</html>

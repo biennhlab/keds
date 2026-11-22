@@ -1,5 +1,45 @@
 # Audit và quyết định tương thích
 
+## Giao diện sản phẩm ngày 2026-11-21
+
+| Phát hiện trên giao diện trước đó | Thay đổi |
+| --- | --- |
+| Trang Modal mở thẳng vào Gradio. Công cụ nghiên cứu nằm cạnh truy vấn thường ngày. | `app/product_ui.py` phục vụ workspace ở `/ui/`. Dùng `/ui/?view=lab` cho giao diện Gradio và các công cụ nghiên cứu. |
+| Người dùng phải điền nhiều trường trước khi thấy ví dụ và khó biết đang chờ tải ảnh hay chờ inference. | `app/product/index.html` đặt ví dụ có ảnh thật cạnh form và hiển thị tiến độ tải tệp, trạng thái inference, lỗi từng trường và lỗi từ API. |
+| Trình xem chỉ hiển thị một ảnh; việc đổi đầu vào dễ làm mất ngữ cảnh của kết quả. | `app/product/assets/product.js` giữ ảnh tham chiếu và bộ sưu tập của mỗi truy vấn, mở đối chiếu hai ảnh, báo khi đầu vào đã đổi và lưu 6 truy vấn trong bộ nhớ của trang hiện tại. |
+| Các lượt lấy ảnh qua Gradio cần cache riêng và có thể trễ khi lấy nhiều ảnh. | Workspace dùng trực tiếp URL ảnh có phiên bản của REST API. Chỉ hiển thị ảnh thuộc đúng lần xếp hạng. |
+
+Các endpoint REST và Gradio SDK dùng cùng FastAPI app. Modal đóng gói workspace từ
+thư mục `app/` hiện có và phục vụ HTTPS qua entrypoint cũ.
+Kiểm tra theo [Vercel Web Interface Guidelines](https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md).
+
+Chrome kiểm thử từ 320 đến 1.440 px trên local và trên preview HTTPS dùng Tesla T4.
+Ví dụ Fashion-IQ trong gallery `shirt` đầy đủ trả `B00822FD2I` ở hạng 1.
+Cùng một ảnh chó, hai mô tả khác nhau trả hai ảnh hạng 1 khác nhau. Cả ba lượt
+trả đủ 3 ảnh đúng phiên bản gallery. Kiểm thử cũng xác nhận kéo thả, chọn tệp trên
+mobile, phục hồi sau lỗi 422, xem đối chiếu, phím điều hướng, lịch sử phiên và
+đường dẫn Gradio lab. Pytest có 50 ca đạt và 4 ca opt-in được bỏ qua.
+
+## Audit giao diện ngày 2026-11-20
+
+| Phát hiện | Thay đổi |
+| --- | --- |
+| Gallery truyền một danh sách cột vào cấu hình Gradio. DOM nhận giá trị CSS `2,3,4`, làm bố cục lưới thiếu ổn định. | `app/workspace.css` đặt lưới 3 cột trên màn hình rộng và 2 cột trên màn hình nhỏ. Mỗi thẻ hiện hạng, điểm và ID. |
+| Ảnh lớn dùng trình xem mặc định, có nút lồng nhau trong DOM và thiếu vị trí focus sau khi đóng. | `app/workspace.js` mở hộp thoại từ thẻ ảnh, hỗ trợ các phím mũi tên, Esc và trả focus về thẻ đã mở. |
+| Trạng thái kết nối dùng chung với trạng thái truy vấn. Lỗi đầu vào khó gắn với trường cần sửa. | `app/gradio_app.py` tách trạng thái dịch vụ, tiến trình, kết quả rỗng và lỗi. Trường nhập không hợp lệ nhận focus và thông báo dành cho trình đọc màn hình. |
+| Trên Windows, tải lại cùng tệp có thể khiến Gradio ghi đè cache khi Chrome đang đọc preview. | Dùng lại bản cache theo hash và ghi bản thay thế qua tệp tạm để tránh trả ảnh đang ghi dở. |
+| Giao diện tải URL ảnh tuần tự. Một ảnh hỏng làm mất cả bộ kết quả. | Callback tải song song có giới hạn, đối chiếu gallery và phiên bản xếp hạng trước khi lấy ảnh, giữ hạng gốc khi một ảnh thiếu. |
+| Danh sách mẫu phụ thuộc báo cáo Fashion-IQ tại máy chạy. | Giao diện cung cấp ví dụ Fashion-IQ và CIRR khi có đúng gallery. Ảnh tham chiếu được lấy từ snapshot đã chọn, cùng với caption và gallery của ví dụ. |
+
+Kiểm tra theo [Vercel Web Interface Guidelines](https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md).
+Gallery mẫu CIRR dùng 4 ảnh đối chiếu với hash ảnh dev trong [metadata NLVR2](https://github.com/lil-lab/nlvr/tree/master/nlvr2).
+Cách dựng gallery và chạy ví dụ nằm trong [README](../README.md#chạy-nhanh-trên-windows).
+
+Chrome đã chạy luồng chọn tệp, kéo thả, tải lặp, đổi gallery, xem ảnh và kiểm tra
+focus ở các kích thước từ 320 đến 1.440 px. KEDs BEST trả `B000N9FHLU` Top-1
+cho ví dụ sơ mi xanh và `dev-105-1-img1` Top-1 cho ví dụ CIRR. Hai ca này chạy
+trên các bộ ảnh mẫu. Pytest chạy 49 ca thành công, 4 ca dùng cờ artifacts được bỏ qua.
+
 Xem [audit demo 2026-11-18](demo_audit.md) để biết BEST hiện dùng, kết quả kiểm thử và
 phạm vi đối chiếu Notebook 19D. Các mục bên dưới ghi lại audit lịch sử của bản cũ.
 

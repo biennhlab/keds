@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -10,6 +11,38 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from keds.api.proxy import GradioUploadProgressMiddleware, PublicSchemeMiddleware
+from keds.utils.config import load_config
+
+
+def test_product_workspace_and_gradio_share_the_ui_mount(monkeypatch):
+    import gradio as gr
+
+    monkeypatch.setenv("GRADIO_ANALYTICS_ENABLED", "False")
+    product_spec = importlib.util.spec_from_file_location("keds_product", Path("app/product_ui.py"))
+    product = importlib.util.module_from_spec(product_spec)
+    product_spec.loader.exec_module(product)
+    app = FastAPI()
+    examples = [{"modification": "with </script> on it", "gallery_id": "dress", "reference_id": "example"}]
+    product.mount_product(app, load_config(), examples)
+    with gr.Blocks(analytics_enabled=False) as lab:
+        gr.Markdown("KEDs Lab")
+    app = gr.mount_gradio_app(app, lab, path="/ui")
+    app.add_middleware(PublicSchemeMiddleware, scheme="https")
+    with TestClient(app, base_url="http://public.example") as client:
+        assert client.get("/", follow_redirects=False).headers["location"] == "/ui/"
+        page = client.get("/ui/")
+        assert page.status_code == 200
+        assert 'id="query-fields"' in page.text and 'id="image-dialog"' in page.text
+        settings = page.text.split('<script id="product-settings" type="application/json">')[1].split("</script>")[0]
+        assert json.loads(settings)["examples"] == examples
+        assert "</script>" not in settings
+        for asset in ("product.css", "product.js"):
+            response = client.get("/ui/product/" + asset)
+            assert response.status_code == 200 and response.content
+        assert client.get("/ui/config").json()["root"] == "https://public.example/ui"
+        lab_page = client.get("/ui/?view=lab")
+        assert lab_page.status_code == 200 and "KEDs Lab" in lab_page.text
+    lab.close()
 
 
 def test_gradio_interface_builds_without_loading_a_second_model():
@@ -52,10 +85,12 @@ def test_example_and_refresh_recover_without_existing_gradio_session(tmp_path, m
     spec.loader.exec_module(module)
     png = io.BytesIO()
     Image.new("RGB", (8, 8), color="white").save(png, format="PNG")
-    galleries = [{"gallery_id": "dress", "count": 3817}]
+    galleries = [{"gallery_id": "dress", "count": 3817, "version": "active"}]
     examples = [{"label": "dress 2", "gallery_id": "dress", "reference_id": "real",
                  "modification": "is lighter colored"},
                 {"label": "missing", "gallery_id": "dress", "reference_id": "missing",
+                 "modification": "another caption"},
+                {"label": "CIRR", "gallery_id": "cirr", "reference_id": "unavailable",
                  "modification": "another caption"}]
 
     def backend(request):
@@ -65,6 +100,7 @@ def test_example_and_refresh_recover_without_existing_gradio_session(tmp_path, m
             case "/api/v1/model/info":
                 return httpx.Response(200, json={"model_version": "test"})
             case "/api/v1/gallery/dress/images/real":
+                assert request.url.params["version"] == "active"
                 return httpx.Response(200, content=png.getvalue())
             case "/api/v1/gallery/dress/images/missing":
                 return httpx.Response(404, json={"detail": "not found"})
@@ -81,18 +117,66 @@ def test_example_and_refresh_recover_without_existing_gradio_session(tmp_path, m
                                 json={"data": ["dress"], "session_hash": "old-browser"})
         assert refreshed.status_code == 200, refreshed.text
         assert refreshed.json()["data"][0]["value"] == "dress"
+        assert refreshed.json()["data"][4]["choices"] == [["dress 2", "dress 2"], ["missing", "missing"]]
         preset = client.post("/ui/gradio_api/run/load_example", json={"data": ["dress 2"]})
         assert preset.status_code == 200, preset.text
         preview, caption, gallery, status, *_ = preset.json()["data"]
         assert Path(preview["path"]).is_file()
         assert caption == "is lighter colored"
-        assert gallery["value"] == "dress" and gallery["choices"] == [["dress · 3,817 ảnh", "dress"]]
+        assert gallery["value"] == "dress" and gallery["choices"] == [["Fashion-IQ · Đầm · 3,817 ảnh", "dress"]]
         assert "Đã tải ví dụ" in status
         invalid = client.post("/ui/gradio_api/run/load_example", json={"data": ["missing"]})
         assert invalid.status_code == 200, invalid.text
         data = invalid.json()["data"]
         assert all(data[i] == {"__type__": "update"} for i in (0, 1, 2))
         assert "Chưa tải được ví dụ" in data[3]
+        assert data[4:] == [[], [], None]
+    demo.close()
+
+
+def test_search_only_fetches_images_from_the_ranked_gallery_generation(tmp_path, monkeypatch):
+    import gradio as gr
+
+    monkeypatch.setenv("GRADIO_TEMP_DIR", str(tmp_path))
+    spec = importlib.util.spec_from_file_location("keds_gradio_result_paths", Path("app/gradio_app.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    png = io.BytesIO()
+    Image.new("RGB", (8, 8), color="blue").save(png, format="PNG")
+    outcome = {"gallery_id": "cirr-demo", "gallery_version": "ranked", "latency_ms": 15, "results": [
+        {"rank": 1, "image_id": "other", "score": .9, "image_url": "/api/v1/gallery/shirt/images/other?version=ranked"},
+        {"rank": 2, "image_id": "old", "score": .6, "image_url": "/api/v1/gallery/cirr-demo/images/old?version=old"},
+        {"rank": 3, "image_id": "right", "score": .5, "image_url": "/api/v1/gallery/cirr-demo/images/right?version=ranked"},
+    ]}
+
+    def backend(request):
+        if request.url.path == "/api/v1/search":
+            assert b"cirr-demo" in request.read()
+            return httpx.Response(200, json=outcome)
+        assert request.url.path == "/api/v1/gallery/cirr-demo/images/right"
+        assert request.url.params["version"] == "ranked"
+        return httpx.Response(200, content=png.getvalue())
+
+    monkeypatch.setattr(module, "httpx", SimpleNamespace(
+        Client=lambda **kwargs: httpx.Client(transport=httpx.MockTransport(backend), **kwargs),
+        HTTPError=httpx.HTTPError, TimeoutException=httpx.TimeoutException, Timeout=httpx.Timeout))
+    demo = module.create_demo(initial_galleries=[{"gallery_id": "cirr-demo", "count": 4}])
+    app = gr.mount_gradio_app(FastAPI(), demo, path="/ui")
+    with TestClient(app) as client:
+        base = "/ui/gradio_api"
+        upload = client.post(base + "/upload", files={"files": ("reference.png", png.getvalue(), "image/png")})
+        data = [{"path": upload.json()[0], "meta": {"_type": "gradio.FileData"}},
+                "show it from <above>", "cirr-demo", 3, "keds", .5, 16, "E0"]
+        response = client.post(base + "/run/run_search", json={"data": data})
+        assert response.status_code == 200, response.text
+        images, _, status = response.json()["data"]
+        assert [image["caption"] for image in images] == ["#3 · Cosine 0.5000\nright"]
+        assert "2 ảnh chưa tải được" in status and "&lt;above&gt;" in status
+        outcome["results"] = []
+        empty = client.post(base + "/run/run_search", json={"data": data})
+        assert empty.status_code == 200, empty.text
+        assert empty.json()["data"][0] == []
+        assert "Không tìm thấy ảnh phù hợp" in empty.json()["data"][2]
     demo.close()
 
 
@@ -125,4 +209,25 @@ def test_proxy_https_config_and_real_gradio_upload(tmp_path, monkeypatch, forwar
         assert response.status_code == 200
         assert response.content == content.getvalue()
     demo.close()
+
+
+def test_reuploaded_image_reuses_the_existing_preview_cache(tmp_path):
+    spec = importlib.util.spec_from_file_location("keds_gradio_upload_cache", Path("app/gradio_app.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    original = tmp_path / "upload.tmp"
+    preview = tmp_path / "preview.jpg"
+    original.write_bytes(b"photo bytes")
+    preview.write_bytes(original.read_bytes())
+    modified = preview.stat().st_mtime_ns
+    module._publish_uploads([original], [preview])
+    assert preview.read_bytes() == b"photo bytes"
+    assert preview.stat().st_mtime_ns == modified
+    assert not original.exists()
+
+    original.write_bytes(b"photo bytes")
+    preview.write_bytes(b"incomplete")
+    module._publish_uploads([original], [preview])
+    assert preview.read_bytes() == b"photo bytes"
+    assert list(tmp_path.iterdir()) == [preview]
 

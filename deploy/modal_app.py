@@ -116,6 +116,24 @@ def audit_fashioniq(full_benchmark: bool = False):
 
 
 @app.function(image=image, volumes={"/vol": volume}, gpu=["L4", "T4"], cpu=4, memory=16384,
+              timeout=1800, max_containers=1)
+def audit_gallery_ranking(phase: str, variant: str = ""):
+    import torch
+
+    from scripts.audit_gallery_ranking import run
+    from scripts.prepare_modal_artifacts import write_config
+
+    torch.set_num_threads(2)
+    store = Path(STORE)
+    config = write_config(store, CONFIG)
+    output = store / "reports" / f"gallery_ranking_{phase}.json"
+    report = run(config, store / "datasets/fashioniq", store / "gallery",
+                 config.with_name("query_partitions.json"), phase, output, variant or None)
+    volume.commit()
+    return {name: result["macro_metrics"] for name, result in report["profiles"].items()}
+
+
+@app.function(image=image, volumes={"/vol": volume}, gpu=["L4", "T4"], cpu=4, memory=16384,
               timeout=3600, scaledown_window=120, max_containers=1)
 @modal.concurrent(max_inputs=16)
 @modal.web_server(8000, startup_timeout=600)

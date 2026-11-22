@@ -209,7 +209,17 @@ class KEDsEngine:
                             settings, (raw[i:i+1], texts[i:i+1]))[0]
                             for i, (image, text) in enumerate(zip(images, modifications))])
 
-    def _encode_e0_batch(self, images, modifications, mode, options):
+    @torch.inference_mode()
+    def encode_gallery_features(self, images, modifications):
+        """Batch the same composed, image and text signals used by gallery-only profiles."""
+        if not images or len(images) != len(modifications):
+            raise ValueError("Provide aligned non-empty image/text batches")
+        for text in modifications:
+            self._validate_text(text)
+        features = self._encode_e0_batch(images, modifications, "keds", gallery_features=True)
+        return tuple(feature.cpu() for feature in features)
+
+    def _encode_e0_batch(self, images, modifications, mode, options=None, *, gallery_features=False):
         if mode not in MODES:
             raise ValueError(f"Unknown mode: {mode}")
         if mode == "text":
@@ -220,7 +230,7 @@ class KEDsEngine:
             return visual
         if mode == "fusion":
             return F.normalize(0.5 * visual + 0.5 * self.clip.encode_texts(modifications), dim=-1)
-        config = self.config
+        config, options = self.config, options or {}
         alpha = options.get("alpha")
         alpha = config["inference"]["alpha"] if alpha is None else alpha
         if not 0 <= alpha <= 1:
@@ -238,7 +248,10 @@ class KEDsEngine:
             return self.clip.compose(prompts, self.streams.phi_a(reference, ni, nt))
         mapped = self.clip.compose(prompts, self.streams.phi_m(reference, ni, nt))
         augmented = self.clip.compose(prompts, self.streams.phi_a(reference, ni, nt))
-        return F.normalize(alpha * mapped + (1 - alpha) * augmented, dim=-1)
+        composed = F.normalize(alpha * mapped + (1 - alpha) * augmented, dim=-1)
+        if gallery_features:
+            return composed, visual, self.clip.encode_texts(modifications)
+        return composed
 
     @torch.inference_mode()
     def retrieve(self, image, modification, top_k=10, gallery=None, exclude_ids=(),

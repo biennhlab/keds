@@ -24,6 +24,19 @@ profiles:
     adaptive_fusion: {enabled: true}
   gallery_rerank:
     gallery_reranking: {enabled: true}
+  gallery_rerank_200:
+    gallery_reranking: {enabled: true, candidate_pool: 200}
+  gallery_union:
+    gallery_reranking: {enabled: true, candidate_pool: 200, visual_pool: 50, text_pool: 100}
+    cache: {enabled: true, semantic: false}
+  gallery_union_text:
+    gallery_reranking:
+      enabled: true
+      candidate_pool: 200
+      visual_pool: 50
+      text_pool: 100
+      weights: {composed: 0.5, visual: 0.1, text: 0.4}
+    cache: {enabled: true, semantic: false}
   gallery_mmr:
     gallery_reranking: {enabled: true, mmr: true}
   exact_cache:

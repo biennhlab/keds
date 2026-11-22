@@ -83,7 +83,7 @@ chưa calibration; không thay đổi bất kỳ tham số đã train nào. Deta
 
 ## P4 · Gallery reranking
 
-`gallery_reranking.py` chỉ đổi thứ tự trong Top-N (mặc định 100), kết hợp cosine
+Profile `gallery_rerank` đổi thứ tự trong Top-N (mặc định 100), kết hợp cosine
 composed-query, visual consistency và modification-text alignment; MMR là tùy
 chọn. Full evaluation vẫn giữ mọi image trong gallery: rerank head, nối nguyên
 tail để tính MRR đầy đủ. Candidate-1500 restrict pool **trước** ranking.
@@ -91,6 +91,18 @@ tail để tính MRR đầy đủ. Candidate-1500 restrict pool **trước** ran
 API trả `score_type` và `cosine_score` để phân biệt relevance score với cosine.
 MMR có thể ưu tiên diversity thay cho relevance thuần, nên score không được hiểu
 là xác suất đúng. Không có target ID trong thuật toán rerank.
+
+`gallery_union` mở rộng tập ứng viên bằng hợp của Top-200 KEDs, Top-50 theo
+ảnh tham chiếu và Top-100 theo mô tả. Ba nhánh dùng cùng gallery, danh sách
+loại trừ và tập ID được phép. Mỗi ảnh chỉ xuất hiện một lần. Điểm cosine gốc
+của mọi ảnh vẫn là cosine với truy vấn KEDs. Profile `gallery_union_text` dùng
+cùng tập ứng viên và tăng trọng số của mô tả.
+
+`scripts/audit_gallery_ranking.py` so sánh các profile trên cùng truy vấn
+Fashion-IQ và toàn bộ gallery. Báo cáo ghi Recall của tập ứng viên, Recall
+của E0 với cùng số ứng viên, hạng cuối, khoảng tin cậy paired bootstrap và
+P95 của bước xếp hạng. Tập development dùng để chọn biến thể. Tập holdout
+chạy `E0` và đúng một biến thể đã khóa.
 
 ## P5 · Cache, batching và memory
 
@@ -161,6 +173,19 @@ historical audit và không tự coi là confirmatory evidence.
 `reports/rag_functional_profile.json` và bảng `reports/rag_comparison.md` là
 functional/latency smoke trên sáu ảnh thật, **không có accuracy labels**. Sample
 latency ít và phụ thuộc thứ tự/OS page cache; không suy ra speedup giữa kỹ thuật.
-Full Fashion-IQ images, Candidate-1500 pools và notebooks 17/19/21 chưa có;
-chưa chạy Recall/MRR/accuracy bootstrap và chưa có kỹ thuật mới được promote.
+
+Benchmark gallery reranking trên Modal dùng gallery Fashion-IQ đầy đủ. Sau khi
+chọn `gallery_union_text` trên 288 truy vấn development, kiểm tra một lần trên
+1.200 truy vấn nominal holdout, 400 truy vấn mỗi danh mục.
+
+| Profile | R@1 | R@5 | R@10 | MRR |
+| --- | ---: | ---: | ---: | ---: |
+| `E0` | 5,75% | 15,33% | 20,42% | 0,1088 |
+| `gallery_union_text` | 6,17% | 14,42% | 21,00% | 0,1116 |
+
+Tập hợp ứng viên chứa ảnh đích ở 67,50% số truy vấn, so với 64,42% của E0
+khi lấy cùng số ảnh cho từng truy vấn. Chênh lệch R@1 là +0,42 điểm phần trăm
+với CI 95% từ −0,33 đến +1,17. R@5 giảm 0,92 điểm phần trăm, nên E0 vẫn là
+cấu hình mặc định. Báo cáo từng truy vấn ở `reports/gallery_ranking_development.json`
+và `reports/gallery_ranking_holdout.json`. Kết quả dùng giao thức full-gallery.
 

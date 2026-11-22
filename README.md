@@ -45,10 +45,29 @@ uv run --no-sync python scripts/search.py --image data/demo/dog.jpg --text "with
 uv run --no-sync python scripts/run_demo.py
 ```
 
-Mở **http://127.0.0.1:8000/ui/** để upload ảnh, nhập modification tiếng Anh,
-chọn gallery, số kết quả, so sánh CLIP fusion/KEDs hoặc xem neighbors/model.
+Mở **http://127.0.0.1:8000/ui/**. Kéo ảnh vào vùng **Ảnh tham chiếu** hoặc chọn
+tệp, nhập **Mô tả thay đổi** bằng tiếng Anh, chọn **Bộ sưu tập đích** rồi bấm
+**Tìm ảnh**. Chọn một ảnh trong lưới để đối chiếu với ảnh tham chiếu hoặc mở ảnh lớn.
+Dùng các phím mũi tên để chuyển ảnh và Esc để đóng. **Lịch sử** mở lại tối đa sáu
+truy vấn trong lần mở trang hiện tại. Giao diện Gradio dùng cho nghiên cứu ở
+`/ui/?view=lab`, gồm so sánh CLIP fusion với KEDs.
 Swagger: **http://127.0.0.1:8000/docs**. Liveness: `/health`; readiness:
 `/ready` chỉ trả 200 khi model và một gallery hợp lệ đã sẵn sàng.
+
+**Thử truy vấn mẫu** nạp ảnh tham chiếu, mô tả và bộ sưu tập tương ứng.
+Các ví dụ Fashion-IQ xuất hiện khi có gallery tương ứng. Nếu có
+`reports/demo_quality.json`, UI nạp thêm các truy vấn trong báo cáo.
+Để thêm ví dụ CIRR dùng ảnh gốc đã đối chiếu hash NLVR2, chạy từ gốc repo
+rồi bấm **Làm mới bộ sưu tập** trên UI:
+
+```powershell
+uv run --no-sync python scripts/download_demo_images.py --cirr
+uv run --no-sync python scripts/build_gallery.py --input data/cirr-demo --ids data/cirr-demo/image_ids.json --output artifacts/gallery/cirr-demo
+```
+
+`cirr-demo` gồm 4 ảnh thuộc split validation để trình bày. Ví dụ dùng
+caption của cặp CIRR `36662`. Gallery validation đầy đủ dùng ID `cirr` và
+cũng có thể nạp ví dụ này.
 
 Trong workspace đã cài `.venv`, có thể thay `uv run --no-sync python` bằng
 `.venv\Scripts\python.exe`. Các lệnh tương tự chạy được trên Linux.
@@ -170,8 +189,8 @@ Repository không commit dữ liệu ảnh benchmark. Fashion-IQ validation đã
 uv run --no-sync python scripts/import_fashioniq.py --data-root data/fashioniq
 uv run --no-sync python scripts/evaluate.py --dataset fashioniq --data-root data/fashioniq --gallery-root artifacts/gallery --output reports/fashioniq_evaluation.json
 # CIRR val: --input trỏ vào img_raw/dev; --ids giữ nguyên ID của split dictionary
-uv run --no-sync python scripts/build_gallery.py --input data/cirr/img_raw/dev --ids data/cirr/image_splits/split.rc2.val.json --output artifacts/gallery/cirr-val/cirr
-uv run --no-sync python scripts/evaluate.py --dataset cirr --data-root data/cirr --gallery-root artifacts/gallery/cirr-val --output reports/cirr_evaluation.json
+uv run --no-sync python scripts/build_gallery.py --input data/cirr/img_raw/dev --ids data/cirr/image_splits/split.rc2.val.json --output artifacts/gallery/cirr
+uv run --no-sync python scripts/evaluate.py --dataset cirr --data-root data/cirr --gallery-root artifacts/gallery --output reports/cirr_evaluation.json
 ```
 
 Fashion-IQ: full gallery mỗi category, caption2 + `and` + caption1 theo official
