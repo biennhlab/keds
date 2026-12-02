@@ -1,0 +1,45 @@
+{
+  "profile": "gallery_union_text",
+  "examples": [
+    {
+      "query_id": "shirt-2014",
+      "title": "Áo xanh navy có túi cam",
+      "gallery_id": "shirt",
+      "reference_id": "B00C3TJJ9E",
+      "target_id": "B007ETIW0U",
+      "modification": "has no collar and is navy blue with an orange pocket"
+    },
+    {
+      "query_id": "dress-373",
+      "title": "Đầm tối màu tay dài",
+      "gallery_id": "dress",
+      "reference_id": "B007XD6AMO",
+      "target_id": "B008OVNLDU",
+      "modification": "black with stockings and a darker long sleeved dress"
+    },
+    {
+      "query_id": "toptee-1449",
+      "title": "Áo tím dáng dài có túi",
+      "gallery_id": "toptee",
+      "reference_id": "B00A7Y35WY",
+      "target_id": "B008WYCFGI",
+      "modification": "is purple colored and longer length and is purple colored and has pockets"
+    },
+    {
+      "query_id": "dress-906",
+      "title": "Đầm xám ngắn cổ chữ V",
+      "gallery_id": "dress",
+      "reference_id": "B009COQELY",
+      "target_id": "B00E1Q8HMM",
+      "modification": "is more slimming and curvier and v neck short grey dress"
+    },
+    {
+      "query_id": "toptee-564",
+      "title": "Áo nhiều màu có bèo",
+      "gallery_id": "toptee",
+      "reference_id": "B008I8YP52",
+      "target_id": "B007WASLUM",
+      "modification": "is multi-colored and longer and The shirt is ruffled with pink"
+    }
+  ]
+}

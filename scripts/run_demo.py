@@ -20,21 +20,23 @@ from keds.utils.io import read_json
 
 
 def demo_examples(report_path):
-    cirr_example = {"reference_id": "dev-105-0-img1",
-                    "modification": "Make monkey to show its sharp teeth in forest instead making with one in normal pose"}
     examples = [
         {"label": "Fashion-IQ · Sơ mi kẻ ngang", "gallery_id": "shirt", "reference_id": "B00EKT8ASG",
          "modification": "has longer sleeves and is stripe coloured and has longer sleeves and horizontal lines."},
-        {"label": "Ảnh đời thường · Hai chú chó", "gallery_id": "demo",
-         "reference_id": "85003aaa693c461b0b1acea2", "modification": "with two dogs instead of one"},
-        {"label": "CIRR · Khỉ nhe răng (bộ ảnh mẫu)", "gallery_id": "cirr-demo", **cirr_example},
-        {"label": "CIRR · Khỉ nhe răng (validation)", "gallery_id": "cirr", **cirr_example},
     ]
+    cirr = read_json(ROOT / "configs/cirr_demo.json")
+    for gallery_id, suffix in (("cirr-demo", "bộ ảnh mẫu"), ("cirr", "validation")):
+        for entry in cirr["examples"]:
+            title = f"CIRR · {entry['title']}"
+            examples.append({"label": f"{title} ({suffix})", "title": title, "gallery_id": gallery_id,
+                             "reference_id": entry["reference_id"], "modification": entry["modification"]})
     if report_path.is_file():
         try:
             report = read_json(report_path)
             for category, entry in report["categories"].items():
                 gallery_id = entry["gallery"]["gallery_id"]
+                if gallery_id == "demo":
+                    continue
                 sample = " (bộ ảnh mẫu)" if gallery_id.startswith("fashion-demo-") else ""
                 for position, case in enumerate(entry["methods"]["keds"]["cases"][:5], start=1):
                     examples.append({"label": f"Fashion-IQ · {category} {position}{sample}",

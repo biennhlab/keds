@@ -473,8 +473,22 @@ textarea::placeholder { color: var(--muted); }
 .query-summary img { flex: 0 0 48px; width: 48px; height: 48px; object-fit: contain; background: var(--surface); border-radius: 6px; }
 .query-summary span, .grid-help { color: var(--muted); font-size: .82rem; }
 .query-summary p { font-size: .94rem; }
+.target-summary { margin-top: 10px; background: var(--mint); }
 .grid-help { margin-block: 13px 9px; }
-.result-grid { list-style: none; margin: 0; padding: 0; }
+.comparison-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+.result-branch {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 4;
+    min-width: 0;
+    border-top: 2px solid var(--line);
+    padding-top: 8px;
+}
+.result-branch:last-child { border-color: var(--indigo); }
+.result-branch h3 { font-size: 1rem; }
+.branch-meta { margin-bottom: 8px; color: var(--muted); font-size: .82rem; overflow-wrap: anywhere; }
+.result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+.result-target { color: var(--green); font-size: .78rem; font-weight: 670; }
 .result-card { min-width: 0; }
 .result-button {
     display: grid;
@@ -490,6 +504,7 @@ textarea::placeholder { color: var(--muted); }
 }
 
 .result-button:hover { border-color: var(--indigo); }
+.result-button:has(.result-target) { border-color: var(--green); }
 .result-thumb {
     position: relative;
     display: grid;
@@ -522,7 +537,14 @@ textarea::placeholder { color: var(--muted); }
     font-variant-numeric: tabular-nums;
 }
 
-.result-meta { display: grid; gap: 2px; padding: 8px 10px 10px; font-size: .85rem; }
+.result-meta {
+    display: grid;
+    align-content: start;
+    min-height: 5rem;
+    gap: 2px;
+    padding: 8px 10px 10px;
+    font-size: .85rem;
+}
 .result-meta strong { font-weight: 670; font-variant-numeric: tabular-nums; }
 .image-id { color: var(--muted); font-size: .77rem; overflow-wrap: anywhere; }
 
@@ -582,7 +604,8 @@ dialog.viewer { width: min(calc(100% - 24px), 1140px); }
 
 @media (max-width: 1040px) {
     .workspace { grid-template-columns: minmax(280px, 320px) minmax(0, 1fr); }
-    .example-grid, .result-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .example-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .result-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 760px) {

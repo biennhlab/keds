@@ -10,7 +10,6 @@ const gallerySelect = byId("gallery");
 const topK = byId("top-k");
 const search = byId("search");
 const dropArea = byId("drop-area");
-const grid = byId("result-grid");
 const feedback = byId("feedback");
 const dialog = byId("image-dialog");
 const historyDialog = byId("history-dialog");
@@ -21,9 +20,14 @@ const formats = new Set(["image/jpeg", "image/png", "image/webp", "image/bmp", "
 const numbers = new Intl.NumberFormat("vi");
 const similarity = new Intl.NumberFormat("vi", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
 const times = new Intl.DateTimeFormat("vi", { hour: "2-digit", minute: "2-digit" });
+const methods = [
+    { profile: "E0", label: "Truy xuất thông thường", grid: "result-grid", meta: "e0-meta", empty: "e0-empty" },
+    { profile: settings.comparison.profile, label: "P4 Gallery Rerank", grid: "p4-result-grid", meta: "p4-meta", empty: "p4-empty" },
+];
 const galleryNames = {
-    demo: "Ảnh đời thường", dress: "Fashion-IQ · Đầm", shirt: "Fashion-IQ · Sơ mi",
-    toptee: "Fashion-IQ · Áo", cirr: "CIRR · Validation", "cirr-demo": "CIRR · Bộ ảnh mẫu",
+    dress: "Fashion-IQ · Đầm", shirt: "Fashion-IQ · Sơ mi", toptee: "Fashion-IQ · Áo",
+    cirr: "CIRR · Validation", "cirr-demo": "CIRR · Bộ ảnh mẫu",
+    "cirr-train": "CIRR · Train", "cirr-test1": "CIRR · Test",
     "fashion-demo-dress-32": "Fashion-IQ · Đầm (mẫu)",
     "fashion-demo-shirt-32": "Fashion-IQ · Sơ mi (mẫu)",
     "fashion-demo-toptee-32": "Fashion-IQ · Áo (mẫu)",
@@ -35,6 +39,7 @@ let busy = false;
 let checking = false;
 let selection = 0;
 let viewIndex = 0;
+let viewBranch;
 let viewTrigger;
 
 function node(tag, className, text) {
@@ -60,6 +65,7 @@ function setBusy(value) {
     byId("jump-examples").disabled = value;
     byId("refresh").disabled = value || checking;
     byId("example-grid").inert = value;
+    byId("comparison-example-grid").inert = value;
 }
 
 function showFeedback(message, type = "info") {
@@ -173,6 +179,7 @@ function populateGalleries(galleries, selected = gallerySelect.value) {
     collect.clear();
     gallerySelect.replaceChildren();
     for (const entry of galleries) {
+        if (entry.gallery_id === "demo") continue;
         collect.set(entry.gallery_id, entry);
         gallerySelect.add(new Option(
             galleryName(entry.gallery_id).replace(/^Fashion-IQ · /, "") + " · " + numbers.format(entry.count),
@@ -181,20 +188,33 @@ function populateGalleries(galleries, selected = gallerySelect.value) {
     }
     if (collect.size === 0) gallerySelect.add(new Option("Chưa có bộ sưu tập", ""));
     const first = ["dress", "fashion-demo-dress-32", "shirt"].find(id => collect.has(id));
-    gallerySelect.value = collect.has(selected) ? selected : first || galleries[0]?.gallery_id || "";
+    gallerySelect.value = collect.has(selected) ? selected : first || gallerySelect.options[0].value;
 }
 
 function buildExamples() {
-    const examples = byId("example-grid");
-    examples.replaceChildren();
+    const comparisons = settings.comparison.examples.filter(preset => collect.has(preset.gallery_id));
+    renderExamples(byId("comparison-example-grid"), comparisons);
+    byId("comparison-examples").hidden = !comparisons.length;
+
     const available = settings.examples.filter(example => collect.has(example.gallery_id));
-    const featured = ["shirt", "fashion-demo-shirt-32", "demo", "cirr", "cirr-demo"]
-        .map(id => available.find(example => example.gallery_id === id)).filter(Boolean);
-    const families = new Set();
-    for (const preset of [...featured, ...available]) {
+    const cirrGallery = collect.has("cirr") ? "cirr" : "cirr-demo";
+    const selected = available.filter(preset => preset.gallery_id === cirrGallery);
+    const fashion = new Map();
+    for (const preset of available) {
+        if (preset.gallery_id === "demo" || preset.gallery_id === "cirr" || preset.gallery_id === "cirr-demo") continue;
         const family = preset.gallery_id.replace(/^fashion-demo-/, "").replace(/-32$/, "");
-        if (families.has(family)) continue;
-        families.add(family);
+        if (!fashion.has(family)) fashion.set(family, preset);
+        if (fashion.size >= 3) break;
+    }
+    const otherPresets = [...selected, ...fashion.values()];
+    renderExamples(byId("example-grid"), otherPresets);
+    byId("examples").hidden = !otherPresets.length;
+    byId("jump-examples").hidden = !comparisons.length && !otherPresets.length;
+}
+
+function renderExamples(examples, presets) {
+    examples.replaceChildren();
+    for (const preset of presets) {
         const entry = collect.get(preset.gallery_id);
         const item = node("button", "example-card");
         item.type = "button";
@@ -209,17 +229,14 @@ function buildExamples() {
             item.classList.add("image-unavailable");
         });
         const copy = node("span", "example-copy");
-        const label = galleryName(preset.gallery_id);
+        const label = preset.title || galleryName(preset.gallery_id);
         const caption = node("span", "example-caption", preset.modification);
         caption.lang = "en";
         copy.append(node("strong", "", label), caption);
         item.append(photo, copy);
         item.addEventListener("click", () => loadExample(preset));
         examples.append(item);
-        if (families.size >= 3) break;
     }
-    byId("examples").hidden = !examples.childElementCount;
-    byId("jump-examples").hidden = !examples.childElementCount;
 }
 
 async function refresh() {
@@ -237,8 +254,9 @@ async function refresh() {
         if (!listing.ok) throw new Error();
         populateGalleries(await listing.json());
         buildExamples();
-        connection.dataset.state = ready.ok ? "ready" : "unavailable";
-        connection.textContent = ready.ok ? "Sẵn sàng tìm kiếm" : collect.size ? "Đang chờ model" : "Chưa có bộ sưu tập";
+        const searchable = ready.ok && collect.size > 0;
+        connection.dataset.state = searchable ? "ready" : "unavailable";
+        connection.textContent = searchable ? "Sẵn sàng tìm kiếm" : collect.size ? "Đang chờ model" : "Chưa có bộ sưu tập";
     } catch {
         connection.dataset.state = "unavailable";
         connection.textContent = "Chưa kết nối được";
@@ -265,9 +283,10 @@ async function loadExample(preset) {
         if (!response.ok) throw new Error();
         const blob = await response.blob();
         const file = new File([blob], preset.reference_id + ".png", { type: blob.type });
-        setReference(await previewFile(file, { id: preset.reference_id, gallery: preset.gallery_id }));
+        setReference(await previewFile(file, { id: preset.reference_id, gallery: preset.gallery_id, preset }));
         modification.value = preset.modification;
         gallerySelect.value = preset.gallery_id;
+        if (preset.target_id) topK.value = Math.min(5, settings.maxTopK);
         setFieldError("text-error", modification);
         setFieldError("gallery-error", gallerySelect);
         updateFormStatus();
@@ -307,18 +326,20 @@ function phase(title, detail, progress) {
     if (progress !== undefined) bar.value = progress;
 }
 
-function postSearch(data) {
+function postSearch(data, trackUpload) {
     return new Promise((resolve, reject) => {
         const request = new XMLHttpRequest();
         request.open("POST", "/api/v1/search");
         request.responseType = "json";
         request.timeout = 180000;
-        request.upload.addEventListener("progress", event => {
-            if (event.lengthComputable) phase("Đang tải ảnh lên…", "Đang gửi ảnh tham chiếu.", event.loaded * 100 / event.total);
-        });
-        request.upload.addEventListener("load", () => {
-            phase("Đang tìm ảnh…", "KEDs đang đọc mô tả và xếp hạng ảnh trong bộ sưu tập.");
-        });
+        if (trackUpload) {
+            request.upload.addEventListener("progress", event => {
+                if (event.lengthComputable) phase("Đang tải ảnh lên…", "Đang gửi ảnh tham chiếu.", event.loaded * 100 / event.total);
+            });
+            request.upload.addEventListener("load", () => {
+                phase("Đang tìm ảnh…", "Đang xếp hạng ảnh bằng hai phương pháp.");
+            });
+        }
         request.addEventListener("load", () => {
             if (request.status === 200 && request.response) {
                 resolve(request.response);
@@ -354,25 +375,57 @@ function scoreLabel(row) {
 
 function renderResults(snapshot) {
     active = snapshot;
-    grid.replaceChildren();
-    setStage(snapshot.rows.length ? "results" : "empty");
-    if (!snapshot.rows.length) {
-        showFeedback(snapshot.omitted ? "Chưa tải được ảnh từ phiên bản bộ sưu tập đã xếp hạng. Hãy thử tìm lại." :
+    const hasResults = snapshot.branches.some(branch => branch.rows.length);
+    const omitted = snapshot.branches.some(branch => branch.omitted);
+    setStage(hasResults ? "results" : "empty");
+    if (!hasResults) {
+        showFeedback(omitted ? "Chưa tải được ảnh từ phiên bản bộ sưu tập đã xếp hạng. Hãy thử tìm lại." :
             "Không có ảnh để trả về. Hãy chọn bộ sưu tập có thêm ảnh hoặc đổi ảnh tham chiếu.",
-        snapshot.omitted ? "error" : "info");
+        omitted ? "error" : "info");
         return;
     }
-    byId("result-count").textContent = numbers.format(snapshot.rows.length) + " / " + numbers.format(snapshot.topK) + " ảnh";
+    byId("result-count").textContent = resultCounts(snapshot);
     byId("summary-image").src = snapshot.reference.url;
-    byId("summary-gallery").textContent = galleryName(snapshot.gallery) + " · " +
-        numbers.format(Math.round(snapshot.latency)) + " ms";
+    byId("summary-gallery").textContent = galleryName(snapshot.gallery);
     byId("summary-text").textContent = snapshot.text;
-    snapshot.rows.forEach((row, index) => {
+    renderTarget(snapshot);
+    for (const branch of snapshot.branches) renderBranch(branch, snapshot.targetId);
+    showFeedback(omitted ? "Một số ảnh bị bỏ qua vì phiên bản bộ sưu tập không khớp." : "");
+    updateFormStatus();
+}
+
+function resultCounts(snapshot) {
+    return snapshot.branches.map(branch => numbers.format(branch.rows.length)).join(" + ") + " ảnh";
+}
+
+function renderTarget(snapshot) {
+    byId("target-summary").hidden = !snapshot.targetId;
+    if (!snapshot.targetId) return;
+    byId("target-image").src = imagePath(snapshot.gallery, snapshot.targetId, snapshot.galleryVersion);
+    const ranks = snapshot.branches.map(branch => branch.rows.find(row => row.image_id === snapshot.targetId)?.rank);
+    const [baseline, p4] = ranks.map(rank => rank ?? Infinity);
+    const topLabel = "Top " + numbers.format(snapshot.topK);
+    const rankText = rank => rank ? "hạng " + numbers.format(rank) : "ngoài " + topLabel;
+    let outcome = "Cùng thứ hạng.";
+    if (!ranks.some(Boolean)) outcome = "Cả hai nhánh đều nằm ngoài " + topLabel + ".";
+    else if (baseline < p4) outcome = "Truy xuất thông thường xếp ảnh đích cao hơn.";
+    else if (p4 < baseline) outcome = "P4 Gallery Rerank xếp ảnh đích cao hơn.";
+    byId("target-outcome").textContent = "E0 " + rankText(ranks[0]) + " · P4 " + rankText(ranks[1]) + ". " + outcome;
+}
+
+function renderBranch(branch, targetId) {
+    const grid = byId(branch.grid);
+    grid.replaceChildren();
+    byId(branch.meta).textContent = branch.profile + " · " + numbers.format(Math.round(branch.latency)) + " ms";
+    byId(branch.empty).hidden = Boolean(branch.rows.length);
+    branch.rows.forEach((row, index) => {
+        const isTarget = row.image_id === targetId;
         const item = node("li", "result-card");
         const button = node("button", "result-button");
         button.type = "button";
         button.setAttribute("aria-haspopup", "dialog");
-        button.setAttribute("aria-label", "So sánh ảnh hạng " + row.rank + ", " + scoreLabel(row));
+        button.setAttribute("aria-label", branch.label + ", hạng " + row.rank + ", " +
+            scoreLabel(row) + (isTarget ? ", ảnh đích" : ""));
         const surface = node("span", "result-thumb");
         const image = node("img");
         image.alt = "Ảnh kết quả hạng " + row.rank;
@@ -389,25 +442,32 @@ function renderResults(snapshot) {
         surface.append(image, label, node("span", "rank", "#" + row.rank));
         const meta = node("span", "result-meta");
         meta.append(node("strong", "", scoreLabel(row)), node("span", "image-id", row.image_id));
+        if (isTarget) meta.append(node("span", "result-target", "Ảnh đích"));
         button.append(surface, meta);
-        button.addEventListener("click", () => openViewer(index, button));
+        button.addEventListener("click", () => openViewer(branch, index, button));
         item.append(button);
         grid.append(item);
     });
-    showFeedback(snapshot.omitted ? "Một số ảnh bị bỏ qua vì phiên bản bộ sưu tập không khớp." : "");
-    updateFormStatus();
 }
 
 async function submit(event) {
     event.preventDefault();
     if (busy || search.disabled || !checkForm()) return;
-    const query = { reference, gallery: gallerySelect.value, text: modification.value.trim(), topK: topK.valueAsNumber };
-    const payload = new FormData(form);
-    payload.set("image", reference.file);
-    payload.set("modification", query.text);
-    payload.set("mode", "keds");
-    payload.set("rag_profile", "E0");
-    if (reference.gallery === query.gallery && reference.id) payload.set("reference_id", reference.id);
+    const gallery = gallerySelect.value;
+    const galleryVersion = collect.get(gallery).version;
+    const query = { reference, gallery, galleryVersion, text: modification.value.trim(), topK: topK.valueAsNumber };
+    const preset = reference.preset;
+    if (preset?.gallery_id === gallery && preset.modification === query.text) query.targetId = preset.target_id;
+    const requests = methods.map(method => {
+        const payload = new FormData(form);
+        payload.set("image", reference.file);
+        payload.set("modification", query.text);
+        payload.set("mode", "keds");
+        payload.set("rag_profile", method.profile);
+        payload.set("gallery_version", galleryVersion);
+        if (reference.gallery === gallery && reference.id) payload.set("reference_id", reference.id);
+        return payload;
+    });
     setBusy(true);
     active = null;
     setStage("loading");
@@ -416,14 +476,19 @@ async function submit(event) {
     byId("results-title").focus({ preventScroll: true });
     if (matchMedia("(max-width: 760px)").matches) byId("results").scrollIntoView({ block: "start" });
     try {
-        const result = await postSearch(payload);
-        if (result.gallery_id !== query.gallery || !Array.isArray(result.results)) {
-            throw new Error("Máy chủ trả kết quả cho bộ sưu tập khác. Hãy làm mới rồi thử lại.");
-        }
-        const valid = result.results.filter(row =>
-            row.image_url === imagePath(query.gallery, row.image_id, result.gallery_version));
-        const snapshot = { ...query, rows: valid, latency: result.latency_ms, at: new Date(),
-            omitted: result.results.length - valid.length };
+        const responses = await Promise.allSettled(requests.map((payload, index) => postSearch(payload, index === 0)));
+        const branches = responses.map((response, index) => {
+            if (response.status === "rejected") throw response.reason;
+            const result = response.value;
+            const method = methods[index];
+            if (result.gallery_id !== gallery || result.gallery_version !== galleryVersion ||
+                result.details?.rag_profile !== method.profile || !Array.isArray(result.results)) {
+                throw new Error("Máy chủ trả kết quả không khớp với truy vấn. Hãy làm mới rồi thử lại.");
+            }
+            const rows = result.results.filter(row => row.image_url === imagePath(gallery, row.image_id, galleryVersion));
+            return { ...method, rows, latency: result.latency_ms, omitted: result.results.length - rows.length };
+        });
+        const snapshot = { ...query, branches, at: new Date() };
         history.unshift(snapshot);
         if (history.length > 6) history.pop();
         renderResults(snapshot);
@@ -444,23 +509,24 @@ function switchView(compare) {
 }
 
 function showImage(index) {
-    const row = active.rows[index];
+    const row = viewBranch.rows[index];
     if (!row) return;
     viewIndex = index;
     const result = byId("viewer-result");
     byId("viewer-error").hidden = true;
-    byId("viewer-caption").textContent = "Hạng " + row.rank + " · " + scoreLabel(row);
+    byId("viewer-caption").textContent = viewBranch.label + " · Hạng " + row.rank + " · " + scoreLabel(row);
     byId("viewer-result-label").textContent = "#" + row.rank + " · " + row.image_id;
     result.alt = "Ảnh tìm được, hạng " + row.rank;
     result.src = row.image_url;
     byId("open-original").href = row.image_url;
     byId("image-previous").disabled = index === 0;
-    byId("image-next").disabled = index === active.rows.length - 1;
+    byId("image-next").disabled = index === viewBranch.rows.length - 1;
     if (document.activeElement?.matches("#image-previous:disabled")) byId("image-next").focus();
     if (document.activeElement?.matches("#image-next:disabled")) byId("image-previous").focus();
 }
 
-function openViewer(index, trigger) {
+function openViewer(branch, index, trigger) {
+    viewBranch = branch;
     viewTrigger = trigger;
     byId("viewer-reference").src = active.reference.url;
     switchView(true);
@@ -479,7 +545,7 @@ function openHistory() {
         const title = node("strong", "", snapshot.text);
         title.lang = "en";
         button.append(title, node("span", "", galleryName(snapshot.gallery) + " · " +
-            numbers.format(snapshot.rows.length) + " ảnh · " + times.format(snapshot.at)));
+            resultCounts(snapshot) + " · " + times.format(snapshot.at)));
         button.addEventListener("click", () => {
             if (collect.has(snapshot.gallery)) gallerySelect.value = snapshot.gallery;
             modification.value = snapshot.text;
@@ -529,7 +595,9 @@ for (const [control, error] of [[modification, "text-error"], [gallerySelect, "g
 }
 form.addEventListener("submit", submit);
 byId("refresh").addEventListener("click", refresh);
-byId("jump-examples").addEventListener("click", () => byId("example-title").focus());
+byId("jump-examples").addEventListener("click", () => {
+    byId(byId("comparison-examples").hidden ? "example-title" : "comparison-example-title").focus();
+});
 byId("open-history").addEventListener("click", openHistory);
 byId("open-guide").addEventListener("click", () => byId("guide-dialog").showModal());
 for (const close of document.querySelectorAll(".close-dialog")) {

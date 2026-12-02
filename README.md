@@ -7,6 +7,11 @@ xem chi tiết cấu hình HTTPS trong hướng dẫn.
 Nạp bộ ảnh thời trang: [Fashion-IQ → Modal gallery](docs/fashioniq_gallery.md).
 **Bắt đầu trình bày:** [Hướng dẫn demo, ca thử đã chạy và kết quả audit](docs/demo_audit.md).
 
+Mở `/ui/` để chạy song song truy xuất thông thường (`E0`) và P4 Gallery Rerank
+(`gallery_union_text`) trên cùng ảnh, mô tả và phiên bản gallery. Mục **Ví dụ so sánh
+Fashion-IQ** gồm 5 truy vấn chọn từ báo cáo holdout theo hạng ảnh đích, với 3 ca
+P4 xếp cao hơn và 2 ca E0 xếp cao hơn. Mỗi ví dụ mặc định hiển thị Top 5 của mỗi nhánh.
+
 Hệ thống nhận **reference image + modification text**, chạy CLIP ViT-L/14,
 truy xuất knowledge CC3M 500K, tạo pseudo-words bằng Phi-M/Phi-A và trả về
 Top-K ảnh thật từ **target gallery riêng** qua FAISS. Có Python API, CLI,
@@ -65,9 +70,8 @@ uv run --no-sync python scripts/download_demo_images.py --cirr
 uv run --no-sync python scripts/build_gallery.py --input data/cirr-demo --ids data/cirr-demo/image_ids.json --output artifacts/gallery/cirr-demo
 ```
 
-`cirr-demo` gồm 4 ảnh thuộc split validation để trình bày. Ví dụ dùng
-caption của cặp CIRR `36662`. Gallery validation đầy đủ dùng ID `cirr` và
-cũng có thể nạp ví dụ này.
+`cirr-demo` gồm 72 ảnh thuộc split validation và 6 truy vấn dùng caption gốc
+của CIRR. Gallery validation đầy đủ dùng ID `cirr` và cũng hỗ trợ các truy vấn này.
 
 Trong workspace đã cài `.venv`, có thể thay `uv run --no-sync python` bằng
 `.venv\Scripts\python.exe`. Các lệnh tương tự chạy được trên Linux.

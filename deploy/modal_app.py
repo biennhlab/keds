@@ -13,6 +13,11 @@ volume = modal.Volume.from_name("keds-artifacts", create_if_missing=True)
 hf_secret = modal.Secret.from_name("keds-hf", required_keys=["HF_TOKEN"])
 STORE = "/vol/keds"
 CONFIG = "/app/configs/modal_runtime.yaml"
+CIRR_SPLITS = {
+    "cirr": ("val", "dev", 2297),
+    "cirr-train": ("train", "train", 16939),
+    "cirr-test1": ("test1", "test1", 2315),
+}
 
 image = (
     modal.Image.debian_slim(python_version="3.11")
@@ -51,23 +56,42 @@ def index_gallery(gallery_id: str, demo: bool = False):
     import sys
     import torch
     from keds.gallery.repository import Gallery, safe_id
+    from keds.utils.io import read_json
     from scripts.prepare_modal_artifacts import write_config
 
     torch.set_num_threads(2)
     safe_id(gallery_id)
     if demo and gallery_id != "demo":
         raise ValueError("The public photo demo must use gallery_id=demo")
+    source = Path(STORE) / "uploads" / gallery_id
+    ids_path = None
+    split_ids = None
+    if gallery_id in CIRR_SPLITS:
+        split, image_dir, expected_count = CIRR_SPLITS[gallery_id]
+        dataset = Path(STORE) / "datasets" / "cirr"
+        source = dataset / "img_raw" / image_dir
+        ids_path = dataset / "image_splits" / f"split.rc2.{split}.json"
+        if not ids_path.is_file():
+            raise ValueError(f"Upload the official CIRR split file to {ids_path} first")
+        split_ids = read_json(ids_path)
+        if not isinstance(split_ids, dict) or len(split_ids) != expected_count:
+            raise ValueError(f"Expected {expected_count} official CIRR IDs in {ids_path.name}")
     output = Path(STORE) / "gallery" / gallery_id
     if (output / "CURRENT.json").exists():
-        return Gallery(output).validate()
-    source = Path(STORE) / "uploads" / gallery_id
+        gallery = Gallery(output)
+        if split_ids is not None and gallery.by_id.keys() != split_ids.keys():
+            raise ValueError(f"Existing gallery {gallery_id} does not match {ids_path.name}")
+        return gallery.validate()
     if demo:
         subprocess.run([sys.executable, "scripts/download_demo_images.py", "--output", str(source)], check=True)
     if not source.is_dir():
         raise ValueError(f"Upload real gallery images to {source} first")
     write_config(STORE, CONFIG)
-    subprocess.run([sys.executable, "scripts/build_gallery.py", "--config", CONFIG,
-                    "--input", str(source), "--output", str(output), "--batch-size", "8"], check=True)
+    command = [sys.executable, "scripts/build_gallery.py", "--config", CONFIG,
+               "--input", str(source), "--output", str(output), "--batch-size", "8"]
+    if ids_path is not None:
+        command.extend(["--ids", str(ids_path)])
+    subprocess.run(command, check=True)
     report = Gallery(output).validate()
     volume.commit()
     return report
@@ -167,6 +191,9 @@ def main(demo: bool = False, gallery: str = "", fashioniq: bool = False, categor
     if fashioniq:
         print(index_fashioniq.remote(category))
         print("Imported. Redeploy the web app and refresh galleries to select dress/shirt/toptee.")
+        return
+    if gallery in CIRR_SPLITS:
+        print(index_gallery.remote(gallery))
         return
     print(prepare.remote())
     if demo or gallery:

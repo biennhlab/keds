@@ -14,6 +14,23 @@ from keds.api.proxy import GradioUploadProgressMiddleware, PublicSchemeMiddlewar
 from keds.utils.config import load_config
 
 
+def test_demo_examples_use_cirr_queries_with_both_images_in_the_gallery(tmp_path):
+    from scripts.run_demo import demo_examples
+
+    report = tmp_path / "quality.json"
+    report.write_text(json.dumps({"categories": {"everyday": {"gallery": {"gallery_id": "demo"}}}}))
+    examples = demo_examples(report)
+    manifest = json.loads(Path("configs/cirr_demo.json").read_text(encoding="utf-8"))
+    expected_queries = {(entry["reference_id"], entry["modification"]) for entry in manifest["examples"]}
+    assert len(expected_queries) > 1
+    for entry in manifest["examples"]:
+        assert {entry["reference_id"], entry["target_id"]} <= manifest["images"].keys()
+    for gallery_id in ("cirr-demo", "cirr"):
+        assert {(entry["reference_id"], entry["modification"])
+                for entry in examples if entry["gallery_id"] == gallery_id} == expected_queries
+    assert all(entry["gallery_id"] != "demo" for entry in examples)
+
+
 def test_product_workspace_and_gradio_share_the_ui_mount(monkeypatch):
     import gradio as gr
 
@@ -34,7 +51,13 @@ def test_product_workspace_and_gradio_share_the_ui_mount(monkeypatch):
         assert page.status_code == 200
         assert 'id="query-fields"' in page.text and 'id="image-dialog"' in page.text
         settings = page.text.split('<script id="product-settings" type="application/json">')[1].split("</script>")[0]
-        assert json.loads(settings)["examples"] == examples
+        model = json.loads(settings)
+        assert model["examples"] == examples
+        assert model["comparison"]["profile"] == "gallery_union_text"
+        comparisons = model["comparison"]["examples"]
+        assert len({row["query_id"] for row in comparisons}) == 5
+        assert all(row["reference_id"] != row["target_id"] for row in comparisons)
+        assert 'id="p4-result-grid"' in page.text and 'id="target-outcome"' in page.text
         assert "</script>" not in settings
         for asset in ("product.css", "product.js"):
             response = client.get("/ui/product/" + asset)

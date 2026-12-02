@@ -6,8 +6,8 @@
     <meta name="theme-color" content="#f6f7fb">
     <meta name="description" content="Tìm ảnh bằng ảnh tham chiếu và mô tả thay đổi với KEDs.">
     <title>KEDs | Tìm ảnh theo mô tả</title>
-    <link rel="stylesheet" href="./product/product.css">
-    <script defer src="./product/product.js"></script>
+    <link rel="stylesheet" href="./product/product.css?v=p4">
+    <script defer src="./product/product.js?v=p4"></script>
 </head>
 <body>
     <a class="skip-link" href="#main">Đến vùng tìm kiếm</a>
@@ -106,7 +106,7 @@
                         <span class="composition-target"><i></i></span>
                     </div>
                     <h3>Kết quả sẽ xuất hiện ở đây</h3>
-                    <p>Thêm ảnh tham chiếu và mô tả thay đổi để bắt đầu tìm kiếm.</p>
+                    <p>Thêm ảnh và mô tả để so sánh truy xuất thông thường với P4 Gallery Rerank.</p>
                 </div>
                 <div id="progress-view" class="progress-view" hidden>
                     <div class="busy-symbol" aria-hidden="true"></div>
@@ -123,9 +123,33 @@
                         </div>
                     </div>
                     <p id="stale-query" class="stale-query" hidden>Đầu vào đã đổi. Các ảnh bên dưới thuộc truy vấn trước.</p>
+                    <div id="target-summary" class="query-summary target-summary" hidden>
+                        <img id="target-image" alt="Ảnh đích theo nhãn Fashion-IQ" width="56" height="56">
+                        <div>
+                            <span>Ảnh đích Fashion-IQ</span>
+                            <p id="target-outcome"></p>
+                        </div>
+                    </div>
                     <p class="grid-help">Chọn ảnh để so sánh với ảnh tham chiếu.</p>
-                    <ol id="result-grid" class="result-grid"></ol>
+                    <div class="comparison-results">
+                        <section class="result-branch" aria-labelledby="e0-title">
+                            <h3 id="e0-title">Truy xuất thông thường</h3>
+                            <p id="e0-meta" class="branch-meta"></p>
+                            <ol id="result-grid" class="result-grid"></ol>
+                            <p id="e0-empty" class="branch-meta" hidden>Chưa tìm thấy ảnh.</p>
+                        </section>
+                        <section class="result-branch" aria-labelledby="p4-title">
+                            <h3 id="p4-title">P4 Gallery Rerank</h3>
+                            <p id="p4-meta" class="branch-meta"></p>
+                            <ol id="p4-result-grid" class="result-grid"></ol>
+                            <p id="p4-empty" class="branch-meta" hidden>Chưa tìm thấy ảnh.</p>
+                        </section>
+                    </div>
                 </div>
+                <section id="comparison-examples" class="examples" aria-labelledby="comparison-example-title" hidden>
+                    <h3 id="comparison-example-title" tabindex="-1">Ví dụ so sánh Fashion-IQ</h3>
+                    <div class="example-grid" id="comparison-example-grid"></div>
+                </section>
                 <section id="examples" class="examples" aria-labelledby="example-title" hidden>
                     <h3 id="example-title" tabindex="-1">Thử truy vấn mẫu</h3>
                     <div class="example-grid" id="example-grid"></div>
@@ -184,7 +208,7 @@
             <li><strong>Mô tả bằng tiếng Anh.</strong> Nêu phần bạn muốn thay đổi như màu sắc, kiểu dáng hoặc bối cảnh.</li>
             <li><strong>Chọn bộ sưu tập rồi tìm ảnh.</strong> Mở một kết quả để đối chiếu với ảnh gốc.</li>
         </ol>
-        <p class="dialog-note">Điểm cosine cho biết độ tương đồng dùng để xếp hạng.</p>
+        <p class="dialog-note">Nhánh E0 xếp theo cosine. P4 xếp lại theo điểm kết hợp ảnh tham chiếu và mô tả. Với ví dụ Fashion-IQ, hạng ảnh đích cho biết nhánh nào tìm tốt hơn.</p>
     </dialog>
     <script id="product-settings" type="application/json"><!-- product-settings --></script>
 </body>

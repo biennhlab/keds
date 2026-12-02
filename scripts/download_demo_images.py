@@ -8,6 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
+CIRR_DEMO_MANIFEST = Path(__file__).resolve().parents[1] / "configs/cirr_demo.json"
+
 URLS = {
     "dog.jpg": "https://raw.githubusercontent.com/pytorch/hub/master/images/dog.jpg",
     "cats.png": "https://raw.githubusercontent.com/huggingface/transformers/main/tests/fixtures/tests_samples/COCO/000000039769.png",
@@ -15,14 +17,6 @@ URLS = {
     "football.jpg": "https://raw.githubusercontent.com/ultralytics/ultralytics/main/ultralytics/assets/zidane.jpg",
     "dog1.jpg": "https://raw.githubusercontent.com/pytorch/vision/main/gallery/assets/dog1.jpg",
     "dog2.jpg": "https://raw.githubusercontent.com/pytorch/vision/main/gallery/assets/dog2.jpg",
-}
-
-# IDs, source URLs and average hashes from the NLVR2 dev metadata.
-CIRR_IMAGES = {
-    "dev-105-0-img1.png": ("https://c1.staticflickr.com/4/3946/15368916487_7063f08a82_b.jpg", "ffe7c38384040480"),
-    "dev-105-1-img1.png": ("https://c1.staticflickr.com/4/3945/15452888118_d1f36db7fb_b.jpg", "ffcfc783010c040c"),
-    "dev-287-0-img0.png": ("https://farm4.staticflickr.com/3955/15502564831_a2d6362f95_b.jpg", "c0e0f8f838f4f6ff"),
-    "dev-661-0-img0.png": ("https://farm4.staticflickr.com/3105/2679045200_1e83c5df22.jpg", "1e3e1e7c1e423c1c"),
 }
 
 
@@ -42,12 +36,16 @@ def verify(data, name, expected_hash=None):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output")
-    p.add_argument("--cirr", action="store_true", help="Download four verified CIRR val images for a demo")
+    p.add_argument("--cirr", action="store_true", help="Download verified CIRR val images for the demo gallery")
     args = p.parse_args()
     root = Path(args.output or ("data/cirr-demo" if args.cirr else "data/demo"))
     root.mkdir(parents=True, exist_ok=True)
     report = []
-    sources = CIRR_IMAGES if args.cirr else {name: (url, None) for name, url in URLS.items()}
+    if args.cirr:
+        manifest = json.loads(CIRR_DEMO_MANIFEST.read_text(encoding="utf-8"))
+        sources = {f"{image_id}.png": (image["url"], image["hash"]) for image_id, image in manifest["images"].items()}
+    else:
+        sources = {name: (url, None) for name, url in URLS.items()}
     for name, (url, expected_hash) in sources.items():
         path = root / name
         exists = path.is_file()
